@@ -1,17 +1,17 @@
 ### A Pluto.jl notebook ###
-# v1.0.3
+# v0.20.28
 
 using Markdown
 using InteractiveUtils
 
-# ╔═╡ a01dfb30-de21-4ea6-835d-cbc6dbc9f1ae
+# ╔═╡ 2d34b290-397d-4fb6-a2b0-6ca5ffbc2f74
 using RegularlySampledFormat
 
 # ╔═╡ 651d0451-e738-43d3-a2a7-cdddf61803a5
 using FFTW
 
 # ╔═╡ 45607425-a0c4-47ca-bc50-0d258386f508
-using Plots
+using CairoMakie
 
 # ╔═╡ 918250d3-97f5-49f8-804a-0283cb4710e1
 using LinearAlgebra
@@ -24,9 +24,6 @@ using LinearRegression
 
 # ╔═╡ e844c642-a2db-4674-99c7-db213977a934
 using Interpolations
-
-# ╔═╡ 23c19cac-5bdc-4457-b598-0a8e35308112
-using CairoMakie
 
 # ╔═╡ ea0ec4c4-dfcd-4a85-a370-63c0d869b661
 md"""
@@ -137,6 +134,7 @@ download("https://ahay.org/data/attr/ai1.rsf", "ai1.rsf")
 begin
 	airsf = RSF("ai1.rsf")
 	ai = airsf.data
+	nothing
 end
 
 # ╔═╡ b50a60a0-d4aa-4c98-8acc-08971cfc07e1
@@ -159,8 +157,7 @@ ref = ai2refl(ai);
 
 # ╔═╡ cd948bb2-fd40-470a-bd13-8481cf97b969
 # time sampling
-# dt = getfloat(airsf,"dt")
-dt = 0.0001
+dt = getfloat(airsf, "d1")
 
 # ╔═╡ 99227335-8770-4fac-9118-a331e0111b2f
 function ricker(input::Array{T}; dt=1.0, f=0.2) where T <: AbstractFloat
@@ -191,6 +188,7 @@ begin
 	# Real trace
 	pprsf = RSF("pptrace.rsf")
 	trace = pprsf.data
+	nothing
 end
 
 # ╔═╡ 6e80b943-ddd7-4eb3-92aa-12e7fc05a91b
@@ -201,12 +199,14 @@ seis = trace[1:1251];
 
 # ╔═╡ f3834f54-d12c-45cb-84a2-5b8e60aa6f2e
 begin
-    p_chirp = Plots.plot(time, chirp, title="(a) Chirp Signal", xlabel="Time (s)", ylabel="Amplitude", xlim=(0,4), label=:none)
-    p_conv = Plots.plot(tsynth, conv, 
-                  title="(b) Synthetic Trace", xlabel="Time (s)", ylabel="Amplitude", label=:none, color=:green)
-    p_seis = Plots.plot(stime, seis, 
-                  title="(c) Seismic Trace", xlabel="Time (s)", ylabel="Amplitude", label=:none, color=:black)
-    Plots.plot(p_chirp, p_conv, p_seis, layout=(3, 1), size=(600, 800))
+    fig1 = Figure(size=(600, 800))
+    ax_chirp = Axis(fig1[1, 1]; title="(a) Chirp Signal", xlabel="Time (s)", ylabel="Amplitude", limits=((0,4), nothing))
+    lines!(ax_chirp, time, chirp)
+    ax_conv = Axis(fig1[2, 1]; title="(b) Synthetic Trace", xlabel="Time (s)", ylabel="Amplitude")
+    lines!(ax_conv, tsynth, conv; color=:green)
+    ax_seis = Axis(fig1[3, 1]; title="(c) Seismic Trace", xlabel="Time (s)", ylabel="Amplitude")
+    lines!(ax_seis, stime, seis; color=:black)
+    fig1
 end
 
 # ╔═╡ d523e787-3e10-49b5-9b74-098cd5b0cba3
@@ -216,10 +216,10 @@ md"""
 """
 
 # ╔═╡ 9aaa34ad-ccd5-498b-a5d6-7360ba7100b0
-function deriv(x::Vector{T}, order::Int) where T <: Real
+function deriv(x::AbstractVector{T}, order::Int) where T <: Real
     "derivative filter"
     n = length(x) # nt
-    t, y = deepcopy(x), similar(x) # h, trace2
+    t, y = collect(x), similar(x) # h, trace2
     for it in order:-1:1
         for i in 2:n-1
             y[i] = t[i]-(t[i+1]+t[i-1])/2
@@ -291,7 +291,7 @@ function conjgrad(forward::Function, adjoint::Function, shaping::Function,
 end
 
 # ╔═╡ 747833ff-e489-486e-851e-0b5f50c83e29
-function hilbert(x::Vector{T}; order=100) where T <: Real
+function hilbert(x::AbstractVector{T}; order=100) where T <: Real
     "digital Hilbert transform"
     n = length(x) # nt
     t, y = deepcopy(x), similar(x) # h, trace2
@@ -316,6 +316,9 @@ function hilbert(x::Vector{T}; order=100) where T <: Real
     y[n] = 2*(t[n-1]-t[n])*c
     return y
 end
+
+# ╔═╡ 334115ff-d535-4238-943a-eea631ae6460
+supertype(AbstractArray{Float32, 0})
 
 # ╔═╡ a8f54849-5dfb-4afc-9cd6-0c1875802620
 md"""
@@ -384,14 +387,17 @@ the real trace
 appears to vary with time according to the general frequency attenuation trend.
 """
 
+# ╔═╡ 92caf6cd-e6dd-47c7-9c62-7529cf93b853
+proprietary = isfile("bend_l1_pmig_enhanc.sgy") & isfile("bend_l1_smig_enhanc.sgy")
+
 # ╔═╡ 052c8353-6374-42d1-bcb6-a97dced60500
-begin
+if proprietary
 	pmig = segy_read("bend_l1_pmig_enhanc.sgy");
 	smig = segy_read("bend_l1_smig_enhanc.sgy");
 end
 
 # ╔═╡ 5bf392a4-7f20-40e2-9565-2fc9e556d8b8
-begin
+if proprietary
 	pdata = Float32.(pmig.data)[:,1:471]
 	pp = pdata/maximum(pdata);
 	nothing
@@ -401,25 +407,28 @@ end
 weight0(x) = x .* pp * norm
 
 # ╔═╡ 12d818dd-d145-445a-ae33-96963b098c3f
-begin
+if proprietary
 	sdata = Float32.(smig.data)[:,1:471]
 	ss = sdata/maximum(sdata);
 	nothing
 end
 
 # ╔═╡ 8361ff81-b0d0-423f-83a5-8aebfe2d21d4
-begin
+if proprietary
 	pptime = range(start=0, step=0.002, length=size(pp,1))
 	sstime = range(start=0, step=0.002, length=size(ss,1))
 end
 
 # ╔═╡ b76393f1-ccab-48cb-9d7a-1850471ade0c
-begin
-    pp_image = Plots.heatmap(1:471, pptime[1:751], pp[1:751,:], colorbar=false, 
-                       cmap=:grays, clim=(-0.39, 0.39), title="PP", yflip=true, xlabel="Trace", ylabel="Time (s)")
-    ps_image = Plots.heatmap(1:471, sstime, ss, colorbar=false, 
-                       cmap=:grays, clim=(-0.39, 0.39), title="SS", yflip=true, xlabel="Trace", ylabel="Time (s)")
-    Plots.plot(pp_image, ps_image, layout=(1,2), size=(800, 300))
+if proprietary
+    fig4 = Figure(size=(800, 300))
+    ax_ppimg = Axis(fig4[1, 1]; title="PP", xlabel="Trace", ylabel="Time (s)", yreversed=true)
+    heatmap!(ax_ppimg, 1:471, pptime[1:751], pp[1:751,:]', 
+             colormap=:grays, colorrange=(-0.39, 0.39))
+    ax_ssimg = Axis(fig4[1, 2]; title="SS", xlabel="Trace", ylabel="Time (s)", yreversed=true)
+    heatmap!(ax_ssimg, 1:471, sstime, ss',  
+             colormap=:grays, colorrange=(-0.39, 0.39))
+    fig4
 end
 
 # ╔═╡ 26e29b02-df38-46e4-87eb-5fa696caf08c
@@ -433,20 +442,22 @@ md"""
 nails = [0.32 0.72; 0.57 1.22; 0.97 1.97]
 
 # ╔═╡ 23301f99-78a1-4853-a0f3-dc6841a1154b
-lr = linregress(nails[:,1], nails[:,2]);
-
-# ╔═╡ 1de06c18-e546-4cca-8cf6-d3c81ad62919
-a = coef(lr);
-
-# ╔═╡ 60791cb4-2ff1-498f-b6cb-01c1755b0f46
-warp = a[1]*pptime .+ a[2]
+if proprietary
+	lr = linregress(nails[:,1], nails[:,2])
+	a = coef(lr)
+	warp = a[1]*pptime .+ a[2]
+end
 
 # ╔═╡ 2aa83210-7378-479d-a46d-bdef10a5eeba
-begin
-	Plots.scatter(nails[:,1], nails[:,2], 
-				   xlim=(0, maximum(pptime)), ylim=(0, maximum(warp)),
-	               label="nails", xlabel="PP Time (s)", ylabel="PS Time (s)")
-	Plots.plot!(pptime, warp, label="LS fit")
+if proprietary
+	fig_nails = Figure()
+	ax_nails = Axis(fig_nails[1, 1]; 
+					limits=((0, maximum(pptime)), (0, maximum(warp))),
+	                xlabel="PP Time (s)", ylabel="PS Time (s)")
+	scatter!(ax_nails, nails[:,1], nails[:,2]; label="nails")
+    lines!(ax_nails, pptime, warp; color=:orange, label="LS fit")
+	axislegend(ax_nails; position=:ct)
+	fig_nails
 end
 
 # ╔═╡ 25ed0c81-8068-4612-9273-a18456d28eb3
@@ -462,12 +473,13 @@ function p2swarp(ts, warp, image)
 end
 
 # ╔═╡ 88d775b2-e120-4aa0-a15a-404e08af4141
-sswarped = p2swarp(sstime, warp, ss);
-
-# ╔═╡ cdf7efb6-6ac0-480c-9f5e-453aba4ba945
-Plots.heatmap(1:471, pptime[1:751], sswarped[1:751,:], 
-              cmap=:grays, clim=(-0.39, 0.39), colorbar=false, yflip=true, 
-              title="SS", xlabel="Trace", ylabel="PP Time (s)")
+if proprietary
+	sswarped = p2swarp(sstime, warp, ss);
+	heatmap(1:471, pptime[1:751], sswarped[1:751,:]'; 
+              colormap=:grays, colorrange=(-0.39, 0.39), 
+              axis=(yreversed=true, title="SS", 
+					xlabel="Trace", ylabel="PP Time (s)"))
+end
 
 # ╔═╡ 02cb4d91-b1f1-4a5a-b488-890b09ec57f5
 fscale = 1/(2π*0.002) # to convert from cycles to Hz
@@ -481,13 +493,28 @@ md"""
 # ╔═╡ 725ad7e9-d569-4a92-b704-581b9787ef65
 frect = 25 # adjustable parameter
 
+# ╔═╡ 032562b0-7a9f-49b5-98d5-fd57472b77ac
+ix = collect(1:10)
+
+# ╔═╡ 69080b90-34d5-408a-aa38-f2305c34f5c7
+Tuple(deleteat!(ix, 2))
+
 # ╔═╡ f5a16aad-1892-4e80-ac7f-a724b6dc54a0
-function smooth(x::Array, nb::Vector{Int}, der=false) 
+function smooth(x::Array, nb::Array{Int}, der=false) 
     "multidimensional smoothing"
-    y = deepcopy(x)
+    y = copy(x)
+    z = similar(y)
+    dmax = length(nb)
+    alldims = collect(1:dmax)
     # loop over dimensions
-    for dim in 1:length(nb)
-        y = mapslices(slice -> smooth(slice, nb[dim], der), y; dims=dim)
+    for dim in 1:dmax
+        dims=copy(alldims)
+        deleteat!(dims, dim)
+        for (inp, out) in zip(eachslice(y; dims=Tuple(dims)), 
+                                      eachslice(z; dims=Tuple(dims)))
+            out .= smooth(inp, nb[dim], der)
+        end
+        y = z
     end
     return y
 end
@@ -527,7 +554,7 @@ function fold(t::Vector{T}, nb::Integer) where T <: Real
 end
 
 # ╔═╡ 2a16a963-19f4-4ea7-b019-82767ce927c4
-function smooth(x::Vector{T}, nb::Int, der=false) where T <: Real
+function smooth(x::AbstractVector{T}, nb::Int, der=false) where T <: Real
     "smoothing by triangle filtering with reflecting boundaries"
     n = length(x)
     t = zeros(T,n+2*nb)
@@ -542,7 +569,7 @@ function smooth(x::Vector{T}, nb::Int, der=false) where T <: Real
 end
 
 # ╔═╡ 39a3c4dc-1ef9-455a-8f9e-283f228c99b9
-function smooth(x::Vector{T}, r::Vector{T}) where T <: Real
+function smooth(x::AbstractVector{T}, r::Vector{T}) where T <: Real
     "smoothing by triangle filtering with reflecting boundaries"
     n = length(x)
     nb = ceil(Int, maximum(r)) + 1
@@ -606,7 +633,7 @@ function local_frequency(section::Array, radius::Vector{Int}; order=100, niter=1
     n, n2 = size(section)
     num, den = similar(section), similar(section)
     for i2 in 1:n2
-        trace = section[:,i2]
+        trace = @view section[:,i2]
         hilb = hilbert(trace; order=order)
         dtrace = deriv(trace, order)
         dhilb = deriv(hilb, order)
@@ -643,19 +670,20 @@ inst_seis = local_frequency(seis, 1, order=10, dt=0.004);
 
 # ╔═╡ 39cac10f-d52d-4c80-9ae6-54f51ff9b1fb
 begin
-    i_chirp = Plots.plot(time[201:1224], inst_chirp[201:1224], 
-                   title="(a) Chirp Instantaneous Frequency", 
+    fig2 = Figure(size=(600, 800))
+    ax_ichirp = Axis(fig2[1, 1]; title="(a) Chirp Instantaneous Frequency", 
                    xlabel="Time (s)", ylabel="Frequency (Hz)", 
-                   clim=(0,30), label=:none)
-    i_conv = Plots.plot(tsynth, inst_conv*0.05, 
-                  title="(b) Synthetic Instantaneous Frequency", 
-                  xlabel="Time (s)", ylabel="Frequency (Hz)", color=:green,
-                  ylim=(-5,100), label=:none)
-    i_seis = Plots.plot(stime, inst_seis, 
-                  title="(c) Seismic Instantaneous Frequency", 
-                  xlabel="Time (s)", ylabel="Frequency (Hz)", color=:black,
-                  ylim=(-20,100), label=:none)
-    Plots.plot(i_chirp, i_conv, i_seis, layout=(3, 1), size=(600, 800))
+                   limits=(nothing, (0,30)))
+    lines!(ax_ichirp, time[201:1224], inst_chirp[201:1224])
+    ax_iconv = Axis(fig2[2, 1]; title="(b) Synthetic Instantaneous Frequency", 
+                   xlabel="Time (s)", ylabel="Frequency (Hz)",
+                   limits=(nothing, (-5,100)))
+    lines!(ax_iconv, tsynth, inst_conv*0.05; color=:green)
+    ax_iseis = Axis(fig2[3, 1]; title="(c) Seismic Instantaneous Frequency", 
+                   xlabel="Time (s)", ylabel="Frequency (Hz)", 
+                   limits=(nothing, (-20,100)))
+    lines!(ax_iseis, stime, inst_seis; color=:black)
+    fig2
 end
 
 # ╔═╡ a6029c22-0e9f-4b81-aaa3-689c28b640a8
@@ -663,54 +691,67 @@ local_seis = local_frequency(seis, 60, order=10, dt=0.004);
 
 # ╔═╡ 7dfa3069-d18d-4682-9243-995dc46913d6
 begin
-    l_chirp = Plots.plot(time[201:1224], local_chirp[201:1224], 
-                   title="(a) Chirp Local Frequency", 
+    fig3 = Figure(size=(600, 800))
+    ax_lchirp = Axis(fig3[1, 1]; title="(a) Chirp Local Frequency", 
                    xlabel="Time (s)", ylabel="Frequency (Hz)", 
-                   clim=(0,30), label=:none)
-    l_conv = Plots.plot(tsynth, local_conv*0.05, 
-                  title="(b) Synthetic Local Frequency", 
-                  xlabel="Time (s)", ylabel="Frequency (Hz)", color=:green,
-                  ylim=(-5,100), label=:none)
-    l_seis = Plots.plot(stime, local_seis, 
-                  title="(c) Seismic Local Frequency", 
-                  xlabel="Time (s)", ylabel="Frequency (Hz)", color=:black,
-                  ylim=(-20,100), label=:none)
-    Plots.plot(l_chirp, l_conv, l_seis, layout=(3, 1), size=(600, 800))
+                   limits=(nothing, (0,30)))
+    lines!(ax_lchirp, time[201:1224], local_chirp[201:1224])
+    ax_lconv = Axis(fig3[2, 1]; title="(b) Synthetic Local Frequency", 
+                   xlabel="Time (s)", ylabel="Frequency (Hz)",
+                   limits=(nothing, (-5,100)))
+    lines!(ax_lconv, tsynth, local_conv*0.05; color=:green)
+    ax_lseis = Axis(fig3[3, 1]; title="(c) Seismic Local Frequency", 
+                   xlabel="Time (s)", ylabel="Frequency (Hz)", 
+                   limits=(nothing, (-20,100)))
+    lines!(ax_lseis, stime, local_seis; color=:black)
+    fig3
 end
 
 # ╔═╡ 9ca0890c-84f2-4618-b43d-e32349da96be
-pfreq = local_frequency(pp, [100, 100]);
-
-# ╔═╡ ca052113-c54c-4fdc-979b-44b144562e4c
-sfreq = local_frequency(sswarped, [100, 100]);
+if proprietary
+	pfreq = local_frequency(pp, [100, 100]);
+	sfreq = local_frequency(sswarped, [100, 100]);
+	nothing
+end
 
 # ╔═╡ 609f4370-9e57-4b0b-9bd1-ec75b2bda775
-begin
-	pp_freq = Plots.heatmap(1:471, pptime[1:751], fscale*pfreq[1:751,:], 
-					   cmap=:viridis, colorbar_title="Frequency (Hz)", 
-					   clim=(35.5,57.5), yflip=true, title="PP Local Frequency",
-					   xlabel="Trace", ylabel="Time (s)")
-	ss_freq = Plots.heatmap(1:471, pptime[1:751], fscale*sfreq[1:751,:], 
-					   cmap=:viridis, colorbar_title="Frequency (Hz)",
-	                  clim=(35.5,57.5), yflip=true, title="SS Local Frequency", xlabel="Trace", ylabel="PP Time (s)")
-	Plots.plot(pp_freq, ss_freq, layout=(1,2), size=(800, 300))
+if proprietary
+	fig5 = Figure(size=(800, 300))
+    ax_pfreq = Axis(fig5[1, 1]; yreversed=true, title="PP Local Frequency",
+					   xlabel="Trace", ylabel="PP Time (s)")
+    pp_freq = heatmap!(ax_pfreq, 1:471, pptime[1:751], fscale*pfreq[1:751,:]', 
+                       colorrange=(35.5, 57.5))
+    Colorbar(fig5[1, 2], pp_freq; label = "Frequency (Hz)")
+    ax_sfreq = Axis(fig5[1, 3]; yreversed=true, title="SS Local Frequency",
+					   xlabel="Trace", ylabel="PP Time (s)")
+    ss_freq = heatmap!(ax_sfreq, 1:471, pptime[1:751], fscale*sfreq[1:751,:]',  
+                       colorrange=(35.5, 57.5))
+    Colorbar(fig5[1, 4], ss_freq; label = "Frequency (Hz)")
+    fig5
 end
 
 # ╔═╡ 3204a9dd-baa4-44ae-a561-9f540da2d459
-Plots.heatmap(1:471, pptime[1:751], fscale*(pfreq[1:751,:] - sfreq[1:751,:]), 
-	    cmap=:jet, colorbar_title="Frequency (Hz)", clim=(-10, 10),
-        yflip=true, title="Local Frequency Difference", 
-	    xlabel="Trace", ylabel="PP Time (s)")
+if proprietary
+	fig_fdif = Figure()
+	ax_fdif = Axis(fig_fdif[1, 1]; yreversed=true, 
+				    title="Local Frequency Difference", 
+				    xlabel="Trace", ylabel="PP Time (s)")
+	hm_fdif = heatmap!(ax_fdif, 1:471, pptime[1:751], 
+					   fscale*(pfreq[1:751,:] - sfreq[1:751,:])'; 
+					   colormap=:jet, colorrange=(-10, 10))
+	Colorbar(fig_fdif[1, 2], hm_fdif; label = "Frequency (Hz)")
+	fig_fdif
+end
 
 # ╔═╡ 14c23e53-76e2-4817-ba46-389f2923e423
-begin
+if proprietary
 	pmask = pfreq .> sfreq
 	smask = pfreq .<= sfreq
 	nothing
 end
 
 # ╔═╡ b3467023-d8e3-4564-9c42-4b05b8ba56fe
-begin
+if proprietary
 	# radius for non-stationary smoothing
 	prad = sqrt.(frect*(1 ./ sfreq.^2 .- 1 ./ pfreq.^2) .* pmask .+ 1);
 	srad = sqrt.(frect*(1 ./ pfreq.^2 .- 1 ./ sfreq.^2) .* smask .+ 1);
@@ -718,16 +759,19 @@ begin
 end
 
 # ╔═╡ f92be229-ea5e-4307-b1f6-e847d0f1a3ca
-begin
-	pp_radius = Plots.heatmap(1:471, pptime[1:751], prad[1:751,:], 
-			cmap=:viridis, colorbar_title="Samples",
-	        yflip=true, title="Radius for Smoothing PP", 
-		    xlabel="Trace", ylabel="PP Time (s)")
-	ss_radius = Plots.heatmap(1:471, pptime[1:751], srad[1:751,:], 
-			cmap=:viridis, colorbar_title="Samples",
-	        yflip=true, title="Radius for Smoothing PS", 
-		    xlabel="Trace", ylabel="PP Time (s)")
-	Plots.plot(pp_radius, ss_radius, layout=(1,2), size=(800, 300))
+if proprietary
+	fig_rad = Figure(size=(800, 300))
+    ax_prad = Axis(fig_rad[1, 1]; yreversed=true, 
+				    title="Radius for Smoothing PP",
+				    xlabel="Trace", ylabel="PP Time (s)")
+    pp_rad = heatmap!(ax_prad, 1:471, pptime[1:751], prad[1:751,:]')
+    Colorbar(fig_rad[1, 2], pp_rad; label = "Samples")
+    ax_srad = Axis(fig_rad[1, 3]; yreversed=true, 
+				    title="Radius for Smoothing PS",
+				    xlabel="Trace", ylabel="PP Time (s)")
+    ss_rad = heatmap!(ax_srad, 1:471, pptime[1:751], srad[1:751,:]')
+    Colorbar(fig_rad[1, 4], ss_rad; label = "Samples")
+    fig_rad
 end
 
 # ╔═╡ 0091bdeb-4d06-4842-b6f6-a9c427b8490a
@@ -745,49 +789,61 @@ end
 # amplitude balancing
 function abalance(input, other, radius::Vector{Int}; order=100, niter=100)
     # compute envelops
-    h_input = mapslices(trace -> hilbert(trace; order=order), input; dims=1)
-    h_other = mapslices(trace -> hilbert(trace; order=order), other; dims=1)
-    e_input = sqrt.(input .* input + h_input .* h_input)
-    e_other = sqrt.(other .* other + h_other .* h_other)
-    weight = smooth_division(e_other, e_input, radius; niter=niter)
+    h_input, h_other = similar(input), similar(other)
+    for i2 in axes(input, 2)
+        h_input[:,i2] .= hilbert(@view(input[:,i2]); order=order)
+        h_other[:,i2] .= hilbert(@view(other[:,i2]); order=order)
+    end
+    @. h_input = sqrt(input * input + h_input * h_input)
+    @. h_other = sqrt(other * other + h_other * h_other)
+    weight = smooth_division(h_other, h_input, radius; niter=niter)
     return input .* weight, weight
 end
 
 # ╔═╡ bcbfa7f6-f7ad-4300-bf07-4ea5451f26ca
-ssbal, weight = abalance(sswarped, pp, [50, 50]);
-
-# ╔═╡ d7a2e74c-c1a4-4231-bc54-6ce1d4558057
-Plots.heatmap(1:471, pptime[1:751], weight[1:751,:],
-        title="Weight", yflip=true, xlabel="Trace", ylabel="PP Time (s)")
+if proprietary
+	ssbal, weight = abalance(sswarped, pp, [50, 50])
+	heatmap(1:471, pptime[1:751], weight[1:751,:]', axis=(title="Weight", xlabel="Trace", ylabel="PP Time (s)", yreversed=true))
+end
 
 # ╔═╡ 77819a2d-c460-43e1-a394-135a4f9c91dd
-pp_balanced, _ = abalance(smooth1(pp, prad), pp, [50, 50]);
-
-# ╔═╡ 4cb4e8eb-0ded-4873-bf62-7c0361496df5
-ss_balanced, _ = abalance(smooth1(sswarped, srad), pp, [50, 50]);
+if proprietary
+	pp_balanced, _ = abalance(smooth1(pp, prad), pp, [50, 50]);
+	ss_balanced, _ = abalance(smooth1(sswarped, srad), pp, [50, 50]);
+	nothing
+end
 
 # ╔═╡ c1035417-75e3-4f75-9ea7-519f06b697ee
-pfreq2 = local_frequency(pp_balanced, [100, 100]);
-
-# ╔═╡ 0a33b0b7-ecba-4fe0-9baf-2c4ce63102ce
-sfreq2 = local_frequency(ss_balanced, [100, 100]);
+if proprietary
+	pfreq2 = local_frequency(pp_balanced, [100, 100]);
+	sfreq2 = local_frequency(ss_balanced, [100, 100]);
+	nothing
+end
 
 # ╔═╡ 97a22a2f-0b0b-4319-9dcc-b2a795162a23
-begin
-	pp_bal = Plots.heatmap(1:471, pptime[1:751], pp_balanced[1:751,:],   
-			cmap=:grays, clim=(-0.39, 0.39), title="PP Balanced", 
-		    colorbar=false, yflip=true, xlabel="Trace", ylabel="PP Time (s)")
-	ss_bal = Plots.heatmap(1:471, pptime[1:751], ss_balanced[1:751,:], 
-			cmap=:grays, clim=(-0.39, 0.39), title="SS Balanced", 
-		    colorbar=false, yflip=true, xlabel="Trace", ylabel="PP Time (s)")
-	Plots.plot(pp_bal, ss_bal, layout=(1,2), size=(800, 300))
+if proprietary
+	fig_bal = Figure(size=(800, 300))
+    ax_ppbal = Axis(fig_bal[1, 1]; title="PP Balanced", xlabel="Trace", ylabel="PP Time (s)", yreversed=true)
+    heatmap!(ax_ppbal, 1:471, pptime[1:751], pp_balanced[1:751,:]', 
+                       colormap=:grays, colorrange=(-0.39, 0.39))
+    ax_ssbal = Axis(fig_bal[1, 2]; title="SS Balanced", xlabel="Trace", ylabel="PP Time (s)", yreversed=true)
+    heatmap!(ax_ssbal, 1:471, pptime[1:751], ss_balanced[1:751,:]',  
+                       colormap=:grays, colorrange=(-0.39, 0.39))
+    fig_bal
 end
 
 # ╔═╡ 938d5d0d-df64-4e78-a381-c03e24b2937a
-Plots.heatmap(1:471, pptime[1:751], fscale*(pfreq2[1:751,:] - sfreq2[1:751,:]), 
-	    cmap=:jet, colorbar_title="Frequency (Hz)", clim=(-10, 10),
-        yflip=true, title="Local Frequency Difference After Balancing", 
-	    xlabel="Trace", ylabel="PP Time (s)")
+if proprietary
+	fig_fdif2 = Figure()
+	ax_fdif2 = Axis(fig_fdif2[1, 1]; yreversed=true, 
+				    title="Local Frequency Difference After Balancing", 
+				    xlabel="Trace", ylabel="PP Time (s)")
+	hm_fdif2 = heatmap!(ax_fdif2, 1:471, pptime[1:751], 
+					   fscale*(pfreq2[1:751,:] - sfreq2[1:751,:])'; 
+					   colormap=:jet, colorrange=(-10, 10))
+	Colorbar(fig_fdif2[1, 2], hm_fdif2; label = "Frequency (Hz)")
+	fig_fdif2
+end
 
 # ╔═╡ 0247b591-3651-4f2d-a225-cedc058f609c
 md"""
@@ -960,7 +1016,10 @@ end
 gamma = range(start=0.9, stop=1.1, length=41)
 
 # ╔═╡ a76f3b38-7c7c-4bde-89c1-700b2bb06564
-scan = warpscan(ss_balanced, pp_balanced, pptime, gamma; radius=[50,1,50]);
+if proprietary
+	scan = warpscan(ss_balanced, pp_balanced, pptime, gamma; radius=[50,1,50]);
+	nothing
+end
 
 # ╔═╡ b89261cc-1f7e-478d-8a11-7a858cbbb603
 function cubeplot(x, y, z, A; ix=1, iy=1, iz=lastindex(z),
@@ -975,11 +1034,11 @@ function cubeplot(x, y, z, A; ix=1, iy=1, iz=lastindex(z),
                xlabel=xlabel, ylabel=ylabel, zlabel=zlabel, zreversed=true)
 
     # top face (z = z_max), showing slice iz
-    CairoMakie.surface!(ax, x, y, fill(z[1], nx, ny); color = A[:, :, iz], opts...)
+    surface!(ax, x, y, fill(z[1], nx, ny); color = A[:, :, iz], opts...)
     # front face (y = y_min), showing slice iy
-    CairoMakie.surface!(ax, [xi for xi in x, _ in z], fill(y[1], nx, nz), [zi for _ in x, zi in z]; color = A[:, iy, :], opts...)
+    surface!(ax, [xi for xi in x, _ in z], fill(y[1], nx, nz), [zi for _ in x, zi in z]; color = A[:, iy, :], opts...)
     # side face (x = x_min), showing slice ix
-    CairoMakie.surface!(ax, fill(x[1], ny, nz), [yi for yi in y, _ in z], [zi for _ in y, zi in z]; color = A[ix, :, :], opts...)
+    surface!(ax, fill(x[1], ny, nz), [yi for yi in y, _ in z], [zi for _ in y, zi in z]; color = A[ix, :, :], opts...)
 
     # slice positions
     xs, ys, zs = x[ix], y[iy], z[iz]
@@ -1002,9 +1061,11 @@ function cubeplot(x, y, z, A; ix=1, iy=1, iz=lastindex(z),
 end
 
 # ╔═╡ a1d454c3-5d6f-48fd-8f6e-a5595603f431
-cubeplot(gamma, 1:471, pptime[1:751], permutedims(scan[1:751,:,:], (2,3,1)),
+if proprietary
+	cubeplot(gamma, 1:471, pptime[1:751], permutedims(scan[1:751,:,:], (2,3,1)),
 		xlabel="γ", ylabel="Trace", zlabel="Time (s)", iz=285, iy=236, ix=21,
 		aspect=(0.5,0.8,0.5))
+end
 
 # ╔═╡ 0c7f13fe-df31-40dc-9f57-f05fcad9fd2f
 md"""
@@ -1115,7 +1176,7 @@ function dynprog(i0, scan; an=1.0, gate=3)
 end
 
 # ╔═╡ 967d75c5-8be8-481e-9d42-a1f85fc38bd6
-function interpolate(f, slice)
+function interpolate(f, slice::AbstractVector{T}) where T <: Real
 	# linear interpolation
 	n = length(slice)
     k = floor(Int, f)
@@ -1143,7 +1204,7 @@ function dynprog_traj(next, what)
 
     for i1 in n1:-1:1
 		traj[i1]=fc
-		fc = interpolate(fc, what[:,i1])
+		fc = interpolate(fc, @view(what[:,i1]))
 	end
 	
 	return traj
@@ -1166,7 +1227,7 @@ function autopick(scan; an=1.0, gate=3, smooth=true,
 	end
 	i0 = min(max(1, round(Int, 1.0 + (vel0-o2)/d2)), n2)
 	for i3 in 1:n3
-		slice = scan[:,:,i3] # 2D slice
+		slice = @view scan[:,:,i3] # 2D slice
 		next, what = dynprog(i0, slice; an=an, gate=gate)
 		pick[:,i3] = dynprog_traj(next, what)
 		if smooth
@@ -1192,29 +1253,30 @@ function autopick(scan; an=1.0, gate=3, smooth=true,
 	return pick
 end
 
-# ╔═╡ 53f15e25-ae7f-4ebc-9b3d-2dde21415c1c
-pick = autopick(scan[:,:,100]; o2=0.9, d2=0.005, vel0=1.0, an=0.5, 
-                radius=[50, 50]);
-
-# ╔═╡ 51c1e1f9-803f-4d5c-9d19-6e87ae297c84
-begin
-	Plots.heatmap(gamma, pptime, scan[:,:,100], yflip=:true, 
-		           xlabel="γ", ylabel="Time (s)", title="Warp Scan")
-	Plots.plot!(pick, pptime, label=:none, color=:white, linewidth=:5)
+# ╔═╡ 3df18d4e-b3d1-4faf-b330-60782c5a2c77
+if proprietary
+    pick3 = autopick(scan; o2=0.9, d2=0.005, vel0=1.0, an=0.5, 
+                     radius=[50, 200]);
+    nothing
 end
 
-# ╔═╡ 3df18d4e-b3d1-4faf-b330-60782c5a2c77
-pick3 = autopick(scan; o2=0.9, d2=0.005, vel0=1.0, an=0.5, 
-                radius=[50, 200]);
-
 # ╔═╡ 92a6b0c5-90bb-4c0a-bcad-e6d23185b39d
-Plots.heatmap(1:471, pptime[1:751], pick3[1:751,:], 
-	    cmap=:jet, colorbar_title="γ",
-        yflip=true, title="Picked Gamma", 
-	    xlabel="Trace", ylabel="PP Time (s)")
+if proprietary
+	fig_gamma = Figure()
+	ax_gamma = Axis(fig_gamma[1, 1]; yreversed=true, 
+				    title="Picked Gamma", 
+				    xlabel="Trace", ylabel="PP Time (s)")
+	hm_gamma = heatmap!(ax_gamma, 1:471, pptime[1:751], pick3[1:751,:]'; 
+					   colormap=:jet)
+	Colorbar(fig_gamma[1, 2], hm_gamma; label = "γ")
+	fig_gamma
+end
 
 # ╔═╡ c578ae43-b6f1-4cf2-87fc-b12e103c79a0
-ss_warped = warp1(ss_balanced, pptime, pick3);
+if proprietary
+	ss_warped = warp1(ss_balanced, pptime, pick3);
+	nothing
+end
 
 # ╔═╡ 2a94d887-2097-4f8b-8dec-9196f4040785
 function partial_sum(input, inter)
@@ -1245,24 +1307,24 @@ function interleave(pp, ss, inter)
 end
 
 # ╔═╡ 6a395afc-1728-4ee3-a795-3900648a43d7
-before = interleave(pp_balanced, ss_balanced, 5);
-
-# ╔═╡ 97936e69-b24f-4e66-af10-5ec9b8659605
-after = interleave(pp_balanced, ss_warped, 5);
+if proprietary
+	before = interleave(pp_balanced, ss_balanced, 5);
+	after = interleave(pp_balanced, ss_warped, 5);
+	nothing
+end
 
 # ╔═╡ bad5061a-1f71-400a-8d4e-c9941fa486db
-begin
-	plot_before = Plots.heatmap(1:size(before, 2), pptime[1:751], before[1:751,:],
-		    cmap=:grays, clim=(-0.39, 0.39), 
-		    title="Interleaved Before Warping", 
-		    colorbar=false, yflip=true, 
-		    xlabel="Trace", ylabel="PP Time (s)")
-	plot_after = Plots.heatmap(1:size(before, 2), pptime[1:751], after[1:751,:],
-		    cmap=:grays, clim=(-0.39, 0.39), 
-		    title="Interleaved After Warping", 
-		    colorbar=false, yflip=true, 
-		    xlabel="Trace", ylabel="PP Time (s)")
-	Plots.plot(plot_before, plot_after, layout=(1, 2), size=(800, 300))
+if proprietary
+	fig7 = Figure(size=(800, 300))
+    ax_before = Axis(fig7[1, 1]; title="Interleaved Before Warping",
+					 xlabel="Trace", ylabel="PP Time (s)", yreversed=true)
+    heatmap!(ax_before, 1:471, pptime[1:751], before[1:751,:]', 
+                       colormap=:grays, colorrange=(-0.39, 0.39))
+    ax_after = Axis(fig7[1, 2]; title="Interleaved After Warping",
+					xlabel="Trace", ylabel="PP Time (s)", yreversed=true)
+    heatmap!(ax_after, 1:471, pptime[1:751], after[1:751,:]',  
+                       colormap=:grays, colorrange=(-0.39, 0.39))
+    fig7
 end
 
 # ╔═╡ ea141611-f4b1-4e51-aff8-50b5bff0f22e
@@ -1374,7 +1436,6 @@ FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
 Interpolations = "a98d9a8b-a2ab-59e6-89dd-64a1c18fca59"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 LinearRegression = "92481ed7-9fb7-40fd-80f2-46fd0f076581"
-Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 RegularlySampledFormat = "1c5ec455-f405-45c6-8f0c-36dd8a824b67"
 SegyIO = "157a0f19-4d44-4de5-a0d0-07e2f0ac4dfa"
 
@@ -1383,8 +1444,7 @@ CairoMakie = "~0.15.17"
 FFTW = "~1.10.0"
 Interpolations = "~0.16.3"
 LinearRegression = "~0.2.1"
-Plots = "~1.41.8"
-RegularlySampledFormat = "~1.0.1"
+RegularlySampledFormat = "~1.0.2"
 SegyIO = "~0.8.5"
 """
 
@@ -1394,7 +1454,7 @@ PLUTO_MANIFEST_TOML_CONTENTS = """
 
 julia_version = "1.13.4"
 manifest_format = "2.1"
-project_hash = "cf574424b4909e30dbcab84aa97ffdb437a42bfd"
+project_hash = "1960b7328d2d41be7298b22e0cd44cc8415e77b0"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -1734,13 +1794,6 @@ deps = ["Printf"]
 uuid = "ade2ca70-3891-5945-98fb-dc099432e06a"
 version = "1.11.0"
 
-[[deps.Dbus_jll]]
-deps = ["Artifacts", "Expat_jll", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "473e9afc9cf30814eb67ffa5f2db7df82c3ad9fd"
-registries = "General"
-uuid = "ee1fde0b-3d02-5ea6-8484-8dfef6360eab"
-version = "1.16.2+0"
-
 [[deps.DelaunayTriangulation]]
 deps = ["AdaptivePredicates", "EnumX", "ExactPredicates", "Random"]
 git-tree-sha1 = "e1e28f37cbdca4b594ad86ecfe2ee8f25796ebff"
@@ -1803,13 +1856,6 @@ registries = "General"
 uuid = "4e289a0a-7415-4d19-859d-a7e5c4648b56"
 version = "1.0.7"
 
-[[deps.EpollShim_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "8a4be429317c42cfae6a7fc03c31bad1970c310d"
-registries = "General"
-uuid = "2702e6a9-849d-5ed8-8c21-79e8b8f9ee43"
-version = "0.0.20230411+1"
-
 [[deps.ExactPredicates]]
 deps = ["IntervalArithmetic", "Random", "StaticArrays"]
 git-tree-sha1 = "83231673ea4d3d6008ac74dc5079e77ab2209d8f"
@@ -1823,13 +1869,6 @@ git-tree-sha1 = "f2659a735f9360fedfa29925812380f322679e93"
 registries = "General"
 uuid = "2e619515-83b5-522b-bb60-26c02a35a201"
 version = "2.10.0+0"
-
-[[deps.FFMPEG]]
-deps = ["FFMPEG_jll"]
-git-tree-sha1 = "7bd13840b4148949e290748071bbe6826b3eabcd"
-registries = "General"
-uuid = "c87230d0-a227-11e9-1b43-d7ebe4e7570a"
-version = "0.4.6"
 
 [[deps.FFMPEG_jll]]
 deps = ["Artifacts", "Bzip2_jll", "FreeType2_jll", "FriBidi_jll", "JLLWrappers", "LAME_jll", "Libdl", "Ogg_jll", "OpenSSL_jll", "Opus_jll", "PCRE2_jll", "Zlib_jll", "libaom_jll", "libass_jll", "libfdk_aac_jll", "libva_jll", "libvorbis_jll", "x264_jll", "x265_jll"]
@@ -1992,33 +2031,6 @@ registries = "General"
 uuid = "559328eb-81f9-559d-9380-de523a88c83c"
 version = "1.0.19+0"
 
-[[deps.GLFW_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Libglvnd_jll", "Xorg_libXcursor_jll", "Xorg_libXi_jll", "Xorg_libXinerama_jll", "Xorg_libXrandr_jll", "libdecor_jll", "xkbcommon_jll"]
-git-tree-sha1 = "64bbbb7d1499297751b536dd39c58b20750ab1db"
-registries = "General"
-uuid = "0656b61e-2033-5cc2-a64a-77c0f6c09b89"
-version = "3.5.1+0"
-
-[[deps.GR]]
-deps = ["Artifacts", "Base64", "DelimitedFiles", "Downloads", "GR_jll", "JSON", "Libdl", "LinearAlgebra", "Preferences", "Printf", "Qt6Wayland_jll", "Random", "Serialization", "Sockets", "TOML", "Tar", "Test", "p7zip_jll"]
-git-tree-sha1 = "4d777f73c46b46b8b5276206059cf8a195499314"
-registries = "General"
-uuid = "28b8d3ca-fb5f-59d9-8090-bfdbd6d07a71"
-version = "0.73.27"
-
-    [deps.GR.extensions]
-    IJuliaExt = "IJulia"
-
-    [deps.GR.weakdeps]
-    IJulia = "7073ff75-c697-5162-941a-fcdaad2a7d2a"
-
-[[deps.GR_jll]]
-deps = ["Artifacts", "Bzip2_jll", "Cairo_jll", "FFMPEG_jll", "Fontconfig_jll", "FreeType2_jll", "GLFW_jll", "JLLWrappers", "JpegTurbo_jll", "Libdl", "Libtiff_jll", "Pixman_jll", "Qt6Base_jll", "Zlib_jll", "libpng_jll"]
-git-tree-sha1 = "f8eb8f7ba13ea75083531647fc8faeda8d541f07"
-registries = "General"
-uuid = "d2c73de3-f751-5644-a686-071e5b155ba9"
-version = "0.73.27+0"
-
 [[deps.Gamma]]
 deps = ["LogExpFunctions"]
 git-tree-sha1 = "462ab5e6578928370f632705e96af82f6c1c09a1"
@@ -2049,13 +2061,6 @@ git-tree-sha1 = "45288942190db7c5f760f59c04495064eedf9340"
 registries = "General"
 uuid = "b0724c58-0f36-5564-988d-3bb0596ebc4a"
 version = "0.22.4+0"
-
-[[deps.Ghostscript_jll]]
-deps = ["Artifacts", "JLLWrappers", "JpegTurbo_jll", "Libdl", "Zlib_jll"]
-git-tree-sha1 = "38044a04637976140074d0b0621c1edf0eb531fd"
-registries = "General"
-uuid = "61579ee1-b43e-5ca0-a5da-69d92c66a64b"
-version = "9.55.1+0"
 
 [[deps.Giflib_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -2104,10 +2109,12 @@ git-tree-sha1 = "4b09f61ba5ab9242250855d44cf8747d0d43b981"
 registries = "General"
 uuid = "5880b2e8-ad0a-48c9-bacd-30dc9c1357e0"
 version = "1.1.1"
-weakdeps = ["Plots"]
 
     [deps.HelpPlots.extensions]
     HelpPlotsExt = "Plots"
+
+    [deps.HelpPlots.weakdeps]
+    Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 
 [[deps.HypergeometricFunctions]]
 deps = ["Gamma", "LinearAlgebra"]
@@ -2237,13 +2244,18 @@ git-tree-sha1 = "0db6aea5b64caa1c47e9fdd27394f0296f05e8bf"
 registries = "General"
 uuid = "8197267c-284f-5f27-9208-e0e47529a953"
 version = "0.7.15"
-weakdeps = ["Makie", "Random", "RecipesBase", "Statistics"]
 
     [deps.IntervalSets.extensions]
     IntervalSetsMakieExt = "Makie"
     IntervalSetsRandomExt = "Random"
     IntervalSetsRecipesBaseExt = "RecipesBase"
     IntervalSetsStatisticsExt = "Statistics"
+
+    [deps.IntervalSets.weakdeps]
+    Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
+    Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+    RecipesBase = "3cdcf5f2-1ef4-517c-9805-6587b60abb01"
+    Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 
 [[deps.InverseFunctions]]
 git-tree-sha1 = "5cc6ad3e2bfc75a11eed92632ee341d37f4a4536"
@@ -2280,13 +2292,6 @@ git-tree-sha1 = "a3f24677c21f5bbe9d2a714f95dcd58337fb2856"
 registries = "General"
 uuid = "82899510-4779-5014-852e-03e436cf321d"
 version = "1.0.0"
-
-[[deps.JLFzf]]
-deps = ["REPL", "Random", "fzf_jll"]
-git-tree-sha1 = "82f7acdc599b65e0f8ccd270ffa1467c21cb647b"
-registries = "General"
-uuid = "1019f520-868f-41f5-a6de-eb00f4b6a39c"
-version = "0.1.11"
 
 [[deps.JLLWrappers]]
 deps = ["Artifacts", "Preferences"]
@@ -2362,25 +2367,6 @@ git-tree-sha1 = "f88f3ccef05a6a72a0cf0ed417c8fd68530f4ab2"
 registries = "General"
 uuid = "b964fa9f-0449-5b57-a5c2-d3ea65f4040f"
 version = "1.4.1"
-
-[[deps.Latexify]]
-deps = ["Format", "Ghostscript_jll", "InteractiveUtils", "LaTeXStrings", "MacroTools", "Markdown", "OrderedCollections", "Requires"]
-git-tree-sha1 = "df7566479bd64f20bd16b09960145e70160ffb3b"
-registries = "General"
-uuid = "23fbe1c1-3f47-55db-b15f-69d7ec21a316"
-version = "0.16.12"
-
-    [deps.Latexify.extensions]
-    DataFramesExt = "DataFrames"
-    SparseArraysExt = "SparseArrays"
-    SymEngineExt = "SymEngine"
-    TectonicExt = "tectonic_jll"
-
-    [deps.Latexify.weakdeps]
-    DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
-    SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
-    SymEngine = "123dc426-2d89-5057-bbad-38513e3affd8"
-    tectonic_jll = "d7dd28d6-a5e6-559c-9131-7eb760cdacc5"
 
 [[deps.LazyArtifacts]]
 deps = ["Artifacts", "Pkg"]
@@ -2540,12 +2526,6 @@ git-tree-sha1 = "aa1078778be5a8e5259ff04fbc3d258b3e78d464"
 registries = "General"
 uuid = "0a4f8689-d25c-4efe-a92b-7142dfc1aa53"
 version = "0.6.9"
-
-[[deps.Measures]]
-git-tree-sha1 = "b513cedd20d9c914783d8ad83d08120702bf2c77"
-registries = "General"
-uuid = "442fdcdd-2543-5da2-b0f3-8c86c306513e"
-version = "0.3.3"
 
 [[deps.Missings]]
 deps = ["DataAPI"]
@@ -2754,40 +2734,12 @@ registries = "General"
 uuid = "eebad327-c553-4316-9ea0-9fa01ccd7688"
 version = "0.3.3"
 
-[[deps.PlotThemes]]
-deps = ["PlotUtils", "Statistics"]
-git-tree-sha1 = "41031ef3a1be6f5bbbf3e8073f210556daeae5ca"
-registries = "General"
-uuid = "ccf2f8ad-2431-5c83-bf29-c5338b663b6a"
-version = "3.3.0"
-
 [[deps.PlotUtils]]
 deps = ["ColorSchemes", "Colors", "Dates", "PrecompileTools", "Printf", "Reexport", "Statistics"]
 git-tree-sha1 = "ddcc36fd83fb4cd459a53c891981697bde0d3de6"
 registries = "General"
 uuid = "995b91a9-d308-5afd-9ec6-746e21dbc043"
 version = "1.5.1"
-
-[[deps.Plots]]
-deps = ["Base64", "Contour", "Dates", "Downloads", "FFMPEG", "GR", "JLFzf", "JSON", "LaTeXStrings", "Latexify", "LinearAlgebra", "Measures", "NaNMath", "Pkg", "PlotThemes", "PlotUtils", "PrecompileTools", "Printf", "REPL", "Random", "RecipesBase", "RecipesPipeline", "Reexport", "RelocatableFolders", "Requires", "Scratch", "Showoff", "SparseArrays", "Statistics", "StatsBase", "TOML", "UUIDs", "UnicodeFun", "Unzip"]
-git-tree-sha1 = "870db50cd0b5bd7a2f083512cf4b0f1e790453c2"
-registries = "General"
-uuid = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
-version = "1.41.8"
-
-    [deps.Plots.extensions]
-    FileIOExt = "FileIO"
-    GeometryBasicsExt = "GeometryBasics"
-    IJuliaExt = "IJulia"
-    ImageInTerminalExt = "ImageInTerminal"
-    UnitfulExt = "Unitful"
-
-    [deps.Plots.weakdeps]
-    FileIO = "5789e2e9-d7fb-5bc7-8068-2c6fae9b9549"
-    GeometryBasics = "5c1252a2-5f33-56bf-86c9-59e7332b4326"
-    IJulia = "7073ff75-c697-5162-941a-fcdaad2a7d2a"
-    ImageInTerminal = "d8c32880-2388-543b-8c61-d9f865259254"
-    Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [[deps.PolygonOps]]
 git-tree-sha1 = "77b3d3605fc1cd0b42d95eba87dfcd2bf67d5ff6"
@@ -2849,41 +2801,6 @@ registries = "General"
 uuid = "4b34888f-f399-49d4-9bb3-47ed5cae4e65"
 version = "1.0.3"
 
-[[deps.Qt6Base_jll]]
-deps = ["Artifacts", "CompilerSupportLibraries_jll", "Fontconfig_jll", "Glib_jll", "JLLWrappers", "Libdl", "Libglvnd_jll", "OpenSSL_jll", "Vulkan_Loader_jll", "Xorg_libSM_jll", "Xorg_libXext_jll", "Xorg_libXrender_jll", "Xorg_libxcb_jll", "Xorg_xcb_util_cursor_jll", "Xorg_xcb_util_image_jll", "Xorg_xcb_util_keysyms_jll", "Xorg_xcb_util_renderutil_jll", "Xorg_xcb_util_wm_jll", "Zlib_jll", "libinput_jll", "xkbcommon_jll"]
-git-tree-sha1 = "144895f6166994730ee7ff8113b981fc360638f1"
-registries = "General"
-uuid = "c0090381-4147-56d7-9ebc-da0b1113ec56"
-version = "6.10.2+2"
-
-[[deps.Qt6Declarative_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Qt6Base_jll", "Qt6ShaderTools_jll", "Qt6Svg_jll"]
-git-tree-sha1 = "159d253ab126d5b29230cf53521899bea4ef4648"
-registries = "General"
-uuid = "629bc702-f1f5-5709-abd5-49b8460ea067"
-version = "6.10.2+2"
-
-[[deps.Qt6ShaderTools_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Qt6Base_jll"]
-git-tree-sha1 = "4d85eedf69d875982c46643f6b4f66919d7e157b"
-registries = "General"
-uuid = "ce943373-25bb-56aa-8eca-768745ed7b5a"
-version = "6.10.2+1"
-
-[[deps.Qt6Svg_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Qt6Base_jll"]
-git-tree-sha1 = "81587ff5ff25a4e1115ce191e36285ede0334c9d"
-registries = "General"
-uuid = "6de9746b-f93d-5813-b365-ba18ad4a9cf3"
-version = "6.10.2+0"
-
-[[deps.Qt6Wayland_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Qt6Base_jll", "Qt6Declarative_jll"]
-git-tree-sha1 = "672c938b4b4e3e0169a07a5f227029d4905456f2"
-registries = "General"
-uuid = "e99dba38-086e-5de3-a5b1-6e4c66e897c3"
-version = "6.10.2+1"
-
 [[deps.QuadGK]]
 deps = ["DataStructures", "LinearAlgebra"]
 git-tree-sha1 = "5e8e8b0ab68215d7a2b14b9921a946fee794749e"
@@ -2924,20 +2841,6 @@ weakdeps = ["FixedPointNumbers"]
     [deps.Ratios.extensions]
     RatiosFixedPointNumbersExt = "FixedPointNumbers"
 
-[[deps.RecipesBase]]
-deps = ["PrecompileTools"]
-git-tree-sha1 = "0c0dcffc464cda2ff33fc8ffc1dd1bdd53cd98be"
-registries = "General"
-uuid = "3cdcf5f2-1ef4-517c-9805-6587b60abb01"
-version = "1.4.0"
-
-[[deps.RecipesPipeline]]
-deps = ["Dates", "NaNMath", "PlotUtils", "PrecompileTools", "RecipesBase"]
-git-tree-sha1 = "45cf9fd0ca5839d06ef333c8201714e888486342"
-registries = "General"
-uuid = "01d81517-befc-4cb6-b9ec-a95719d0359c"
-version = "0.6.12"
-
 [[deps.Reexport]]
 git-tree-sha1 = "45e428421666073eab6f2da5c9d310d99bb12f9b"
 registries = "General"
@@ -2946,10 +2849,10 @@ version = "1.2.2"
 
 [[deps.RegularlySampledFormat]]
 deps = ["Dates", "DelimitedFiles", "Mmap", "Printf"]
-git-tree-sha1 = "d982c4d4fd031e8903d78fbef6b701c64e9acb95"
+git-tree-sha1 = "480c509ef913c51eaff9d9d3366c4116869b61bd"
 registries = "General"
 uuid = "1c5ec455-f405-45c6-8f0c-36dd8a824b67"
-version = "1.0.1"
+version = "1.0.2"
 
 [[deps.RelocatableFolders]]
 deps = ["SHA", "Scratch"]
@@ -3048,13 +2951,6 @@ version = "0.5.1"
 deps = ["Distributed", "Mmap", "Random", "Serialization"]
 uuid = "1a1011a3-84de-559e-8e89-a11a2f7dc383"
 version = "1.11.0"
-
-[[deps.Showoff]]
-deps = ["Dates"]
-git-tree-sha1 = "8238217340ad0aaabe11afe39c1098b5bc9f4c8e"
-registries = "General"
-uuid = "992d4aef-0814-514b-bc4d-f2e9a6c4116f"
-version = "1.1.1"
 
 [[deps.SignedDistanceFields]]
 deps = ["Statistics"]
@@ -3320,26 +3216,6 @@ version = "1.29.0"
     NaNMath = "77ba4419-2d1f-58cd-9bb1-8ffee604a2e3"
     Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 
-[[deps.Unzip]]
-git-tree-sha1 = "ca0969166a028236229f63514992fc073799bb78"
-registries = "General"
-uuid = "41fe7b60-77ed-43a1-b4f0-825fd5a5650d"
-version = "0.2.0"
-
-[[deps.Vulkan_Loader_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Wayland_jll", "Xorg_libX11_jll", "Xorg_libXrandr_jll", "xkbcommon_jll"]
-git-tree-sha1 = "2f0486047a07670caad3a81a075d2e518acc5c59"
-registries = "General"
-uuid = "a44049a8-05dd-5a78-86c9-5fde0876e88c"
-version = "1.3.243+0"
-
-[[deps.Wayland_jll]]
-deps = ["Artifacts", "EpollShim_jll", "Expat_jll", "JLLWrappers", "Libdl", "Libffi_jll"]
-git-tree-sha1 = "96478df35bbc2f3e1e791bc7a3d0eeee559e60e9"
-registries = "General"
-uuid = "a2964d1f-97da-50d4-b82a-358c7fce9d89"
-version = "1.24.0+0"
-
 [[deps.WebP]]
 deps = ["CEnum", "ColorTypes", "FileIO", "FixedPointNumbers", "ImageCore", "libwebp_jll"]
 git-tree-sha1 = "aa1ca3c47f119fbdae8770c29820e5e6119b83f2"
@@ -3361,20 +3237,6 @@ registries = "General"
 uuid = "ffd25f8a-64ca-5728-b0f7-c24cf3aae800"
 version = "5.8.4+0"
 
-[[deps.Xorg_libICE_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "a3ea76ee3f4facd7a64684f9af25310825ee3668"
-registries = "General"
-uuid = "f67eecfb-183a-506d-b269-f58e52b52d7c"
-version = "1.1.2+0"
-
-[[deps.Xorg_libSM_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libICE_jll"]
-git-tree-sha1 = "9c7ad99c629a44f81e7799eb05ec2746abb5d588"
-registries = "General"
-uuid = "c834827a-8449-5923-a945-d239c165b7dd"
-version = "1.2.6+0"
-
 [[deps.Xorg_libX11_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libxcb_jll", "Xorg_xtrans_jll"]
 git-tree-sha1 = "ce91b54a5f90c4f27df6950706234b34e49cf79e"
@@ -3388,13 +3250,6 @@ git-tree-sha1 = "aa1261ebbac3ccc8d16558ae6799524c450ed16b"
 registries = "General"
 uuid = "0c0b7dd1-d40b-584c-a123-a41640f87eec"
 version = "1.0.13+0"
-
-[[deps.Xorg_libXcursor_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libXfixes_jll", "Xorg_libXrender_jll"]
-git-tree-sha1 = "6c74ca84bbabc18c4547014765d194ff0b4dc9da"
-registries = "General"
-uuid = "935fb764-8cf2-53bf-bb30-45bb1f8bf724"
-version = "1.2.4+0"
 
 [[deps.Xorg_libXdmcp_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -3417,27 +3272,6 @@ registries = "General"
 uuid = "d091e8ba-531a-589c-9de9-94069b037ed8"
 version = "6.0.2+0"
 
-[[deps.Xorg_libXi_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libXext_jll", "Xorg_libXfixes_jll"]
-git-tree-sha1 = "704274ca960c42049fd9bda089fc4be32af5cdca"
-registries = "General"
-uuid = "a51aa0fd-4e3c-5386-b890-e753decda492"
-version = "1.8.5+0"
-
-[[deps.Xorg_libXinerama_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libXext_jll"]
-git-tree-sha1 = "0ba01bc7396896a4ace8aab67db31403c71628f4"
-registries = "General"
-uuid = "d1454406-59df-5ea1-beac-c340f2130bc3"
-version = "1.1.7+0"
-
-[[deps.Xorg_libXrandr_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libXext_jll", "Xorg_libXrender_jll"]
-git-tree-sha1 = "6c174ef70c96c76f4c3f4d3cfbe09d018bcd1b53"
-registries = "General"
-uuid = "ec84b674-ba8e-5d96-8ba1-2a689ba10484"
-version = "1.5.6+0"
-
 [[deps.Xorg_libXrender_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libX11_jll"]
 git-tree-sha1 = "a54cf54677c9f6eac0d97e9d757c233b56bc21b9"
@@ -3459,69 +3293,6 @@ registries = "General"
 uuid = "c7cfdc94-dc32-55de-ac96-5a1b8d977c5b"
 version = "1.17.1+0"
 
-[[deps.Xorg_libxkbfile_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libX11_jll"]
-git-tree-sha1 = "ed756a03e95fff88d8f738ebc2849431bdd4fd1a"
-registries = "General"
-uuid = "cc61e674-0454-545c-8b26-ed2c68acab7a"
-version = "1.2.0+0"
-
-[[deps.Xorg_xcb_util_cursor_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_xcb_util_image_jll", "Xorg_xcb_util_jll", "Xorg_xcb_util_renderutil_jll"]
-git-tree-sha1 = "9750dc53819eba4e9a20be42349a6d3b86c7cdf8"
-registries = "General"
-uuid = "e920d4aa-a673-5f3a-b3d7-f755a4d47c43"
-version = "0.1.6+0"
-
-[[deps.Xorg_xcb_util_image_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_xcb_util_jll"]
-git-tree-sha1 = "f4fc02e384b74418679983a97385644b67e1263b"
-registries = "General"
-uuid = "12413925-8142-5f55-bb0e-6d7ca50bb09b"
-version = "0.4.1+0"
-
-[[deps.Xorg_xcb_util_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libxcb_jll"]
-git-tree-sha1 = "68da27247e7d8d8dafd1fcf0c3654ad6506f5f97"
-registries = "General"
-uuid = "2def613f-5ad1-5310-b15b-b15d46f528f5"
-version = "0.4.1+0"
-
-[[deps.Xorg_xcb_util_keysyms_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_xcb_util_jll"]
-git-tree-sha1 = "44ec54b0e2acd408b0fb361e1e9244c60c9c3dd4"
-registries = "General"
-uuid = "975044d2-76e6-5fbe-bf08-97ce7c6574c7"
-version = "0.4.1+0"
-
-[[deps.Xorg_xcb_util_renderutil_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_xcb_util_jll"]
-git-tree-sha1 = "5b0263b6d080716a02544c55fdff2c8d7f9a16a0"
-registries = "General"
-uuid = "0d47668e-0667-5a69-a72c-f761630bfb7e"
-version = "0.3.10+0"
-
-[[deps.Xorg_xcb_util_wm_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_xcb_util_jll"]
-git-tree-sha1 = "f233c83cad1fa0e70b7771e0e21b061a116f2763"
-registries = "General"
-uuid = "c22f9ab0-d5fe-5066-847c-f4bb1cd4e361"
-version = "0.4.2+0"
-
-[[deps.Xorg_xkbcomp_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libxkbfile_jll"]
-git-tree-sha1 = "9a5e6e8f1a7c40941465c04840145e527f0d6b4b"
-registries = "General"
-uuid = "35661453-b289-5fab-8a00-3d9160c6a3a4"
-version = "1.5.0+0"
-
-[[deps.Xorg_xkeyboard_config_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_xkbcomp_jll"]
-git-tree-sha1 = "df77b22eb77051b3d0ef30aab979684f7482c66f"
-registries = "General"
-uuid = "33bec58e-1273-512f-9401-5d533626f822"
-version = "2.48.0+0"
-
 [[deps.Xorg_xtrans_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
 git-tree-sha1 = "a63799ff68005991f9d9491b6e95bd3478d783cb"
@@ -3538,20 +3309,6 @@ version = "1.3.2+0"
 deps = ["CompilerSupportLibraries_jll", "Libdl"]
 uuid = "3161d3a3-bdf6-5164-811a-617609db77b4"
 version = "1.5.7+1"
-
-[[deps.eudev_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "c3b0e6196d50eab0c5ed34021aaa0bb463489510"
-registries = "General"
-uuid = "35ca27e7-8b34-5b7f-bca9-bdc33f59eb06"
-version = "3.2.14+0"
-
-[[deps.fzf_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "b6a34e0e0960190ac2a4363a1bd003504772d631"
-registries = "General"
-uuid = "214eeab7-80f7-51ab-84ad-2988db7cef09"
-version = "0.61.1+0"
 
 [[deps.isoband_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -3579,13 +3336,6 @@ deps = ["Artifacts", "Libdl"]
 uuid = "8e850b90-86db-534c-a0d3-1478176c7d93"
 version = "5.15.0+0"
 
-[[deps.libdecor_jll]]
-deps = ["Artifacts", "Dbus_jll", "JLLWrappers", "Libdl", "Libglvnd_jll", "Pango_jll", "Wayland_jll", "xkbcommon_jll"]
-git-tree-sha1 = "9bf7903af251d2050b467f76bdbe57ce541f7f4f"
-registries = "General"
-uuid = "1183f4f0-6f2a-5f1a-908b-139f9cdfea6f"
-version = "0.2.2+0"
-
 [[deps.libdeflate_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
 git-tree-sha1 = "11c07205bc3b3b7833b8fb36beb4e4764d0126a7"
@@ -3600,26 +3350,12 @@ registries = "General"
 uuid = "8e53e030-5e6c-5a89-a30b-be5b7263a166"
 version = "2.4.134+0"
 
-[[deps.libevdev_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "56d643b57b188d30cccc25e331d416d3d358e557"
-registries = "General"
-uuid = "2db6ffa8-e38f-5e21-84af-90c45d0032cc"
-version = "1.13.4+0"
-
 [[deps.libfdk_aac_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
 git-tree-sha1 = "646634dd19587a56ee2f1199563ec056c5f228df"
 registries = "General"
 uuid = "f638f0a6-7fb0-5443-88ba-1cc74229b280"
 version = "2.0.4+0"
-
-[[deps.libinput_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "eudev_jll", "libevdev_jll", "mtdev_jll"]
-git-tree-sha1 = "91d05d7f4a9f67205bd6cf395e488009fe85b499"
-registries = "General"
-uuid = "36db933b-70db-51c0-b978-0f229ee0e533"
-version = "1.28.1+0"
 
 [[deps.libpng_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "Zlib_jll"]
@@ -3656,13 +3392,6 @@ registries = "General"
 uuid = "c5f90fcd-3b7e-5836-afba-fc50a0988cb2"
 version = "1.6.1+0"
 
-[[deps.mtdev_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "b4d631fd51f2e9cdd93724ae25b2efc198b059b1"
-registries = "General"
-uuid = "009596ad-96f7-51b1-9f1b-5ce2d5e8a71e"
-version = "1.1.7+0"
-
 [[deps.nghttp2_jll]]
 deps = ["Artifacts", "CompilerSupportLibraries_jll", "Libdl"]
 uuid = "8e850ede-7688-5339-a07c-302acd2aaf8d"
@@ -3694,13 +3423,6 @@ registries = "General"
 uuid = "dfaa095f-4041-5dcd-9319-2fabd8486b76"
 version = "4.1.0+0"
 
-[[deps.xkbcommon_jll]]
-deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libxcb_jll", "Xorg_xkeyboard_config_jll"]
-git-tree-sha1 = "a1fc6507a40bf504527d0d4067d718f8e179b2b8"
-registries = "General"
-uuid = "d8fb68d0-12a3-5cfd-a85a-d49703b185fd"
-version = "1.13.0+0"
-
 [registries.General]
 url = "https://github.com/JuliaRegistries/General.git"
 uuid = "23338594-aafe-5451-b93e-139f81909106"
@@ -3711,8 +3433,8 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╟─e84bdacc-bad2-43c3-8ffd-b165c44e9391
 # ╟─12c11c3b-d7d2-43de-bf99-7d5ab5ddccdb
 # ╠═4af09bd8-fb90-44fd-8ddd-5ee4828b259f
-# ╠═a01dfb30-de21-4ea6-835d-cbc6dbc9f1ae
 # ╠═55135a7b-9ae9-47ac-92e3-06fc1129f8bc
+# ╠═2d34b290-397d-4fb6-a2b0-6ca5ffbc2f74
 # ╠═c0cf7482-60a9-4507-817f-42b4b102914c
 # ╠═b50a60a0-d4aa-4c98-8acc-08971cfc07e1
 # ╠═c30f912b-0741-4ea9-ae8c-5cccfdfd1874
@@ -3741,6 +3463,7 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╠═f71f9244-8453-435e-b3d0-c804d4cb7b83
 # ╠═7cdf3d72-89d9-4c1c-84a0-33b36ef4aac2
 # ╠═d5ec27f2-db2e-4b3b-8ca0-4bd9c9a184ac
+# ╠═334115ff-d535-4238-943a-eea631ae6460
 # ╠═a6029c22-0e9f-4b81-aaa3-689c28b640a8
 # ╠═39cac10f-d52d-4c80-9ae6-54f51ff9b1fb
 # ╟─a8f54849-5dfb-4afc-9cd6-0c1875802620
@@ -3749,6 +3472,7 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╠═7dfa3069-d18d-4682-9243-995dc46913d6
 # ╟─ca6732a2-d3bd-4465-ac80-bdf3a51c7610
 # ╟─43b95595-0093-45c7-9efe-d3cb2d9dff7a
+# ╠═92caf6cd-e6dd-47c7-9c62-7529cf93b853
 # ╠═9726ac43-d0b2-4481-affb-67f17d1c81d6
 # ╠═052c8353-6374-42d1-bcb6-a97dced60500
 # ╠═5bf392a4-7f20-40e2-9565-2fc9e556d8b8
@@ -3759,15 +3483,11 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╠═1747ccbf-631b-4ac7-9704-e602873149ae
 # ╠═f29b7723-9e73-479b-aca7-1e3357050785
 # ╠═23301f99-78a1-4853-a0f3-dc6841a1154b
-# ╠═1de06c18-e546-4cca-8cf6-d3c81ad62919
-# ╠═60791cb4-2ff1-498f-b6cb-01c1755b0f46
 # ╠═2aa83210-7378-479d-a46d-bdef10a5eeba
 # ╠═e844c642-a2db-4674-99c7-db213977a934
 # ╠═25ed0c81-8068-4612-9273-a18456d28eb3
 # ╠═88d775b2-e120-4aa0-a15a-404e08af4141
-# ╠═cdf7efb6-6ac0-480c-9f5e-453aba4ba945
 # ╠═9ca0890c-84f2-4618-b43d-e32349da96be
-# ╠═ca052113-c54c-4fdc-979b-44b144562e4c
 # ╠═02cb4d91-b1f1-4a5a-b488-890b09ec57f5
 # ╠═609f4370-9e57-4b0b-9bd1-ec75b2bda775
 # ╟─43475863-5ffc-4a60-aa83-a544cdce9a14
@@ -3776,6 +3496,8 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╠═725ad7e9-d569-4a92-b704-581b9787ef65
 # ╠═b3467023-d8e3-4564-9c42-4b05b8ba56fe
 # ╠═f92be229-ea5e-4307-b1f6-e847d0f1a3ca
+# ╠═032562b0-7a9f-49b5-98d5-fd57472b77ac
+# ╠═69080b90-34d5-408a-aa38-f2305c34f5c7
 # ╠═f5a16aad-1892-4e80-ac7f-a724b6dc54a0
 # ╠═4264efd3-aef6-4872-b8a9-237bc48b1184
 # ╠═846973f6-8482-4956-b42d-a7ce4efa4cac
@@ -3784,11 +3506,8 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╠═0091bdeb-4d06-4842-b6f6-a9c427b8490a
 # ╠═78e09661-bb40-41e3-be09-cbad64b7316b
 # ╠═bcbfa7f6-f7ad-4300-bf07-4ea5451f26ca
-# ╠═d7a2e74c-c1a4-4231-bc54-6ce1d4558057
 # ╠═77819a2d-c460-43e1-a394-135a4f9c91dd
-# ╠═4cb4e8eb-0ded-4873-bf62-7c0361496df5
 # ╠═c1035417-75e3-4f75-9ea7-519f06b697ee
-# ╠═0a33b0b7-ecba-4fe0-9baf-2c4ce63102ce
 # ╠═97a22a2f-0b0b-4319-9dcc-b2a795162a23
 # ╠═938d5d0d-df64-4e78-a381-c03e24b2937a
 # ╟─0247b591-3651-4f2d-a225-cedc058f609c
@@ -3801,7 +3520,6 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╠═5656944a-cffd-4d35-822a-4705a77e5c52
 # ╠═b830958f-d23a-4653-9522-18692bdac1f2
 # ╠═a76f3b38-7c7c-4bde-89c1-700b2bb06564
-# ╠═23c19cac-5bdc-4457-b598-0a8e35308112
 # ╠═b89261cc-1f7e-478d-8a11-7a858cbbb603
 # ╠═a1d454c3-5d6f-48fd-8f6e-a5595603f431
 # ╟─0c7f13fe-df31-40dc-9f57-f05fcad9fd2f
@@ -3811,15 +3529,12 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╠═967d75c5-8be8-481e-9d42-a1f85fc38bd6
 # ╠═e81a7990-e9e6-4a1b-967b-adc86a6cf33b
 # ╠═4d44c894-79b2-46f8-a10e-8a9613d7188d
-# ╠═53f15e25-ae7f-4ebc-9b3d-2dde21415c1c
-# ╠═51c1e1f9-803f-4d5c-9d19-6e87ae297c84
 # ╠═3df18d4e-b3d1-4faf-b330-60782c5a2c77
 # ╠═92a6b0c5-90bb-4c0a-bcad-e6d23185b39d
 # ╠═c578ae43-b6f1-4cf2-87fc-b12e103c79a0
 # ╠═2a94d887-2097-4f8b-8dec-9196f4040785
 # ╠═4dae05a0-0fdb-403d-bedc-4c62f7e1f5e8
 # ╠═6a395afc-1728-4ee3-a795-3900648a43d7
-# ╠═97936e69-b24f-4e66-af10-5ec9b8659605
 # ╠═bad5061a-1f71-400a-8d4e-c9941fa486db
 # ╟─ea141611-f4b1-4e51-aff8-50b5bff0f22e
 # ╟─e1fbe7bb-4617-453e-b522-5b3eaeceac1b
