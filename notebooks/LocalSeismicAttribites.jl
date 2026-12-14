@@ -23,7 +23,7 @@ using SegyIO
 using LinearRegression
 
 # ╔═╡ e844c642-a2db-4674-99c7-db213977a934
-using Interpolations
+using CubicSplines
 
 # ╔═╡ ea0ec4c4-dfcd-4a85-a370-63c0d869b661
 md"""
@@ -465,8 +465,7 @@ function p2swarp(ts, warp, image)
     nt, nx = length(warp), size(image,2)
     warped = Array{eltype(image)}(undef,nt,nx)
     for ix in 1:nx
-        # B-spline interpolation
-        intp = cubic_spline_interpolation(ts, image[:,ix])
+        intp = CubicSpline(ts, image[:,ix])
         warped[:,ix] = intp.(warp)
     end
     return warped
@@ -977,7 +976,7 @@ function warpscan(inp, oth, time, gamma; radius=[1,1,1])
 	other = similar(warp)
 	
 	for i2 in 1:n2 # loop over traces
-		intp = cubic_spline_interpolation(time, inp[:, i2])
+		intp = CubicSpline(time, inp[:, i2])
 		for ig in 1:ng # loop over stretch/squeeze
 			for i1 in 1:n1
 				τ = time[i1]*gamma[ig]
@@ -998,7 +997,7 @@ function warp1(inp, time, gamma)
 	warped = similar(inp)
 	
 	for i2 in 1:n2 # loop over traces
-		intp = cubic_spline_interpolation(time, inp[:, i2])
+		intp = CubicSpline(time, inp[:, i2])
 		for i1 in 1:n1
 			τ = time[i1]*gamma[i1,i2]
 			if time[1] <= τ <= time[n1]
@@ -1432,8 +1431,8 @@ Wolberg, G., 1990, Digital image warping: IEEE Computer Society.
 PLUTO_PROJECT_TOML_CONTENTS = """
 [deps]
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+CubicSplines = "9c784101-8907-5a6d-9be6-98f00873c89b"
 FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
-Interpolations = "a98d9a8b-a2ab-59e6-89dd-64a1c18fca59"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 LinearRegression = "92481ed7-9fb7-40fd-80f2-46fd0f076581"
 RegularlySampledFormat = "1c5ec455-f405-45c6-8f0c-36dd8a824b67"
@@ -1441,8 +1440,8 @@ SegyIO = "157a0f19-4d44-4de5-a0d0-07e2f0ac4dfa"
 
 [compat]
 CairoMakie = "~0.15.17"
+CubicSplines = "~0.2.1"
 FFTW = "~1.10.0"
-Interpolations = "~0.16.3"
 LinearRegression = "~0.2.1"
 RegularlySampledFormat = "~1.0.2"
 SegyIO = "~0.8.5"
@@ -1452,9 +1451,9 @@ SegyIO = "~0.8.5"
 PLUTO_MANIFEST_TOML_CONTENTS = """
 # This file is machine-generated - editing it directly is not advised
 
-julia_version = "1.13.4"
+julia_version = "1.13.5"
 manifest_format = "2.1"
-project_hash = "1960b7328d2d41be7298b22e0cd44cc8415e77b0"
+project_hash = "13349b67aa7c37488d5102e9f9496c352220c7f1"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -1769,6 +1768,13 @@ git-tree-sha1 = "a692a4c1dc59a4b8bc0b6403876eb3250fde2bc3"
 registries = "General"
 uuid = "a38c48d9-6df1-5ac9-9223-b6ada3b5572b"
 version = "0.1.0+0"
+
+[[deps.CubicSplines]]
+deps = ["Random", "Test"]
+git-tree-sha1 = "4875023d456ea37c581f406b8b1bc35bea95ae67"
+registries = "General"
+uuid = "9c784101-8907-5a6d-9be6-98f00873c89b"
+version = "0.2.1"
 
 [[deps.DataAPI]]
 git-tree-sha1 = "abe83f3a2f1b857aac70ef8b269080af17764bbe"
@@ -2387,7 +2393,7 @@ version = "1.0.0"
 [[deps.LibCURL_jll]]
 deps = ["Artifacts", "CompilerSupportLibraries_jll", "LibSSH2_jll", "Libdl", "OpenSSL_jll", "Zlib_jll", "Zstd_jll", "nghttp2_jll"]
 uuid = "deac9b47-8bc7-5906-a0fe-35ac56dc84c0"
-version = "8.22.0+0"
+version = "8.23.0+0"
 
 [[deps.LibGit2]]
 deps = ["LibGit2_jll", "NetworkOptions", "Printf", "SHA"]
@@ -2547,7 +2553,7 @@ version = "0.3.4"
 
 [[deps.MozillaCACerts_jll]]
 uuid = "14a3606d-f60d-562e-9121-12d972cd8159"
-version = "2026.11.5"
+version = "2026.12.3"
 
 [[deps.MuladdMacro]]
 deps = ["PrecompileTools"]
@@ -2638,7 +2644,7 @@ version = "0.8.7+0"
 [[deps.OpenSSL_jll]]
 deps = ["Artifacts", "Libdl"]
 uuid = "458c3c95-2e84-50aa-8efc-19380b2a3a95"
-version = "3.5.8+0"
+version = "3.5.10+0"
 
 [[deps.OpenSpecFun_jll]]
 deps = ["Artifacts", "CompilerSupportLibraries_jll", "JLLWrappers", "Libdl"]
@@ -2663,7 +2669,7 @@ version = "2.0.3"
 [[deps.PCRE2_jll]]
 deps = ["Artifacts", "Libdl"]
 uuid = "efcefdf7-47ab-520b-bdef-62a2eaa19f15"
-version = "10.47.0+0"
+version = "10.49.1+0"
 
 [[deps.PDMats]]
 deps = ["LinearAlgebra", "SparseArrays", "SuiteSparse"]
@@ -3303,12 +3309,12 @@ version = "1.6.0+0"
 [[deps.Zlib_jll]]
 deps = ["Libdl"]
 uuid = "83775a58-1f1d-513f-b197-d71354ab007a"
-version = "1.3.2+0"
+version = "1.4.0+0"
 
 [[deps.Zstd_jll]]
 deps = ["CompilerSupportLibraries_jll", "Libdl"]
 uuid = "3161d3a3-bdf6-5164-811a-617609db77b4"
-version = "1.5.7+1"
+version = "1.6.0+1"
 
 [[deps.isoband_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
