@@ -128,7 +128,7 @@ end
 
 # ╔═╡ 55135a7b-9ae9-47ac-92e3-06fc1129f8bc
 # Synthetric trace
-download("https://ahay.org/data/attr/ai1.rsf", "ai1.rsf")
+run(`wget -q https://ahay.org/data/attr/ai1.rsf -O ai1.rsf`)
 
 # ╔═╡ c0cf7482-60a9-4507-817f-42b4b102914c
 begin
@@ -181,7 +181,7 @@ conv = ricker(ref; dt=dt, f=800.0);
 tsynth = range(start=0.0, step=dt, length=400);
 
 # ╔═╡ c713d84c-1f1c-45ea-92bf-acbdd2f691f6
-download("https://ahay.org/data/attr/pptrace.rsf","pptrace.rsf")
+run(`wget -q https://ahay.org/data/attr/pptrace.rsf -O pptrace.rsf`)
 
 # ╔═╡ 5952e3a2-fd57-4e78-91df-299cfdb33b94
 begin
