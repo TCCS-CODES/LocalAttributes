@@ -23,7 +23,7 @@ using SegyIO
 using LinearRegression
 
 # ╔═╡ e844c642-a2db-4674-99c7-db213977a934
-using CubicSplines
+using Interpolations
 
 # ╔═╡ ea0ec4c4-dfcd-4a85-a370-63c0d869b661
 md"""
@@ -465,7 +465,7 @@ function p2swarp(ts, warp, image)
     nt, nx = length(warp), size(image,2)
     warped = Array{eltype(image)}(undef,nt,nx)
     for ix in 1:nx
-        intp = CubicSpline(ts, image[:,ix])
+        intp = cubic_spline_interpolation(ts, image[:,ix])
         warped[:,ix] = intp.(warp)
     end
     return warped
@@ -976,7 +976,7 @@ function warpscan(inp, oth, time, gamma; radius=[1,1,1])
 	other = similar(warp)
 	
 	for i2 in 1:n2 # loop over traces
-		intp = CubicSpline(time, inp[:, i2])
+		intp = cubic_spline_interpolation(time, inp[:, i2])
 		for ig in 1:ng # loop over stretch/squeeze
 			for i1 in 1:n1
 				τ = time[i1]*gamma[ig]
@@ -997,7 +997,7 @@ function warp1(inp, time, gamma)
 	warped = similar(inp)
 	
 	for i2 in 1:n2 # loop over traces
-		intp = CubicSpline(time, inp[:, i2])
+		intp = cubic_spline_interpolation(time, inp[:, i2])
 		for i1 in 1:n1
 			τ = time[i1]*gamma[i1,i2]
 			if time[1] <= τ <= time[n1]
@@ -1078,45 +1078,61 @@ Figure 6 shows a residual scan for registration of multicomponent images from Fi
 """
 
 # ╔═╡ b98f3c81-76dd-4fc4-9970-81df04a9a8dc
-function find_minimum(ic, nc, jc, c, prob::Vector)    
-    if 1==ic
+"""
+    find_minimum(ic, nc, jc, c, prob)
+
+    Find the minimum of a quadratic approximation given the current index `ic`, the number of elements `nc`,
+    the jump `jc`, the central value `c`, and the probe vector `prob`.
+    Returns the minimum value and its corresponding index.
+"""
+function find_minimum(ic::Integer, nc::Integer, jc::Integer, c::T, prob::Vector{T}) where T <: AbstractFloat
+    # c is the central value at the current index prob[ic]
+    # fm, f0, fp represent the values at the previous, current, and next indices respectively
+    if 1==ic # left boundary
 		ic += 1
 		fm, f0, fp = c, prob[ic], prob[ic+1]
-	elseif nc==ic
+	elseif nc==ic # right boundary
 		ic -= 1
 		fm, f0, fp = prob[ic-1], prob[ic], c
     else
 		fm, f0, fp = prob[ic-1], c, prob[ic+1]
 	end
 
+    # jump to the absolute index based on the current index and the jump value
 	ic += jc
+
+    # problem setting: f(x) = 2*a*x^2 - b*x + f0, where a and b are computed from fm, f0, fp
+    # f(-1) = fm, f(0) = f0, f(1) = fp
+
+    # compute the quadratic coefficient for the parabola fitting
     a = fm+fp-2*f0
 	
-    if a <= 0.0 # /* no minimum 
-		if fm < f0 && fm < fp
+    if a <= 0.0 # no quadratic minimum 
+		if fm < f0 && fm < fp # fm is the minimum
 		    return fm, ic-1
 		end 
-		if fp < f0 && fp < fm
+		if fp < f0 && fp < fm # fp is the minimum
 		    return fp, ic+1
 		end 
 		return f0, ic
 	end
 	
-    b = 0.5*(fm-fp)
-    a = b/a
+    b = (fm-fp)/2
+    x = b/a
 	
-    if a > 1.0
+    # check if outside the interval [-1, 1]
+    if x > one(T)
 		return fp, ic+1
 	end
-    if a < -1.0
+    if x < -one(T)
 		return fm, ic-1
 	end
-    if f0 < 0.5*b*a
+
+    if f0 < b*x/2 # must be positive
 		return f0, ic
 	end
 	
-    f0 -= 0.5*b*a
-    return f0, ic+a
+    return f0-b*x/2, ic+x
 end
 
 # ╔═╡ 5db9727c-f001-48f0-8ccb-968be9aec0e2
@@ -1157,7 +1173,7 @@ function dynprog(i0, scan; an=1.0, gate=3)
 		    c = typemax(T) # infinity
 	    	ic = 0
 	    	for i in ib+1:ie-1
-				w2 = 0.5*(w+weight[i,i1-1])
+				w2 = (w+weight[i,i1-1])/2
 				d = dist[1+abs(i2-i)]*w2+prev[i]
 				it = i-ib
 				if (d < c) 
@@ -1431,8 +1447,8 @@ Wolberg, G., 1990, Digital image warping: IEEE Computer Society.
 PLUTO_PROJECT_TOML_CONTENTS = """
 [deps]
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
-CubicSplines = "9c784101-8907-5a6d-9be6-98f00873c89b"
 FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+Interpolations = "a98d9a8b-a2ab-59e6-89dd-64a1c18fca59"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 LinearRegression = "92481ed7-9fb7-40fd-80f2-46fd0f076581"
 RegularlySampledFormat = "1c5ec455-f405-45c6-8f0c-36dd8a824b67"
@@ -1440,8 +1456,8 @@ SegyIO = "157a0f19-4d44-4de5-a0d0-07e2f0ac4dfa"
 
 [compat]
 CairoMakie = "~0.15.17"
-CubicSplines = "~0.2.1"
 FFTW = "~1.10.0"
+Interpolations = "~0.16.3"
 LinearRegression = "~0.2.1"
 RegularlySampledFormat = "~1.0.2"
 SegyIO = "~0.8.5"
@@ -1453,7 +1469,7 @@ PLUTO_MANIFEST_TOML_CONTENTS = """
 
 julia_version = "1.13.5"
 manifest_format = "2.1"
-project_hash = "13349b67aa7c37488d5102e9f9496c352220c7f1"
+project_hash = "1960b7328d2d41be7298b22e0cd44cc8415e77b0"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -1768,13 +1784,6 @@ git-tree-sha1 = "a692a4c1dc59a4b8bc0b6403876eb3250fde2bc3"
 registries = "General"
 uuid = "a38c48d9-6df1-5ac9-9223-b6ada3b5572b"
 version = "0.1.0+0"
-
-[[deps.CubicSplines]]
-deps = ["Random", "Test"]
-git-tree-sha1 = "4875023d456ea37c581f406b8b1bc35bea95ae67"
-registries = "General"
-uuid = "9c784101-8907-5a6d-9be6-98f00873c89b"
-version = "0.2.1"
 
 [[deps.DataAPI]]
 git-tree-sha1 = "abe83f3a2f1b857aac70ef8b269080af17764bbe"
